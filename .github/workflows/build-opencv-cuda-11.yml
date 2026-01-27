@@ -1,0 +1,137 @@
+name: Build OpenCV with CUDA 11.x
+
+on:
+  workflow_dispatch:
+    inputs:
+      opencv_version:
+        description: 'OpenCV version to build (e.g., 4.8.0, 4.9.0, 4.10.0)'
+        required: false
+        default: '4.10.0'
+      cuda_arch:
+        description: 'CUDA architectures (e.g., 7.5;8.0;8.6;8.9;9.0)'
+        required: false
+        default: '7.5;8.0;8.6;8.9;9.0'
+  schedule:
+    # Run weekly on Sunday at 2 AM UTC
+    - cron: '0 2 * * 0'
+  push:
+    tags:
+      - 'v*-cuda11'
+
+env:
+  CUDA_VERSION: '11.8.0'
+  OPENCV_VERSION: '4.10.0'
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-20.04
+    
+    steps:
+      - name: Checkout OpenCV
+        uses: actions/checkout@v4
+        with:
+          path: opencv
+      
+      - name: Checkout OpenCV Contrib
+        uses: actions/checkout@v4
+        with:
+          repository: opencv/opencv_contrib
+          path: opencv_contrib
+          ref: ${{ github.event.inputs.opencv_version || env.OPENCV_VERSION }}
+      
+      - name: Install CUDA Toolkit
+        uses: Jimver/cuda-toolkit@v0.2.14
+        with:
+          cuda: ${{ env.CUDA_VERSION }}
+          method: 'network'
+          sub-packages: '["nvcc", "cudart", "cublas", "cublas-dev", "cufft", "cufft-dev"]'
+      
+      - name: Install cuDNN
+        run: |
+          wget https://developer.download.nvidia.com/compute/cudnn/9.0.0/local_installers/cudnn-local-repo-ubuntu2004-9.0.0_1.0-1_amd64.deb
+          sudo dpkg -i cudnn-local-repo-ubuntu2004-9.0.0_1.0-1_amd64.deb
+          sudo cp /var/cudnn-local-repo-ubuntu2004-9.0.0/cudnn-*-keyring.gpg /usr/share/keyrings/
+          sudo apt-get update
+          sudo apt-get -y install libcudnn9-dev libcudnn9-cuda-11
+      
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake git pkg-config \
+            libjpeg-dev libtiff-dev libpng-dev \
+            libavcodec-dev libavformat-dev libswscale-dev \
+            libv4l-dev libxvidcore-dev libx264-dev \
+            libgtk-3-dev libatlas-base-dev gfortran \
+            python3-dev python3-numpy libtbb2 libtbb-dev \
+            libdc1394-dev libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev
+      
+      - name: Configure OpenCV with CUDA
+        run: |
+          mkdir -p opencv/build
+          cd opencv/build
+          cmake \
+            -D CMAKE_BUILD_TYPE=Release \
+            -D CMAKE_INSTALL_PREFIX=/usr/local \
+            -D OPENCV_EXTRA_MODULES_PATH=../../opencv_contrib/modules \
+            -D WITH_CUDA=ON \
+            -D WITH_CUDNN=ON \
+            -D OPENCV_DNN_CUDA=ON \
+            -D ENABLE_FAST_MATH=ON \
+            -D CUDA_FAST_MATH=ON \
+            -D WITH_CUBLAS=ON \
+            -D WITH_CUFFT=ON \
+            -D CUDA_ARCH_BIN="${{ github.event.inputs.cuda_arch || '7.5;8.0;8.6;8.9;9.0' }}" \
+            -D CUDA_ARCH_PTX="" \
+            -D WITH_TBB=ON \
+            -D WITH_V4L=ON \
+            -D WITH_QT=OFF \
+            -D WITH_OPENGL=ON \
+            -D WITH_GSTREAMER=ON \
+            -D BUILD_EXAMPLES=OFF \
+            -D BUILD_TESTS=OFF \
+            -D BUILD_PERF_TESTS=OFF \
+            -D BUILD_opencv_python2=OFF \
+            -D BUILD_opencv_python3=ON \
+            ..
+      
+      - name: Build OpenCV
+        run: |
+          cd opencv/build
+          make -j$(nproc)
+      
+      - name: Package Build
+        run: |
+          cd opencv/build
+          make install DESTDIR=${{ github.workspace }}/opencv-install
+          cd ${{ github.workspace }}
+          tar -czf opencv-${{ github.event.inputs.opencv_version || env.OPENCV_VERSION }}-cuda-${{ env.CUDA_VERSION }}-ubuntu20.04.tar.gz -C opencv-install/usr/local .
+      
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencv-${{ github.event.inputs.opencv_version || env.OPENCV_VERSION }}-cuda-${{ env.CUDA_VERSION }}-ubuntu20.04
+          path: opencv-${{ github.event.inputs.opencv_version || env.OPENCV_VERSION }}-cuda-${{ env.CUDA_VERSION }}-ubuntu20.04.tar.gz
+          retention-days: 30
+      
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v1
+        with:
+          files: opencv-${{ github.event.inputs.opencv_version || env.OPENCV_VERSION }}-cuda-${{ env.CUDA_VERSION }}-ubuntu20.04.tar.gz
+          body: |
+            OpenCV ${{ github.event.inputs.opencv_version || env.OPENCV_VERSION }} with CUDA ${{ env.CUDA_VERSION }} Support
+            
+            Built on Ubuntu 20.04 with:
+            - CUDA ${{ env.CUDA_VERSION }}
+            - cuDNN 9.0.0
+            - CUDA Architectures: ${{ github.event.inputs.cuda_arch || '7.5;8.0;8.6;8.9;9.0' }}
+            - OpenCV Contrib modules included
+            
+            ## Installation
+            ```bash
+            tar -xzf opencv-${{ github.event.inputs.opencv_version || env.OPENCV_VERSION }}-cuda-${{ env.CUDA_VERSION }}-ubuntu20.04.tar.gz -C /usr/local
+            ```
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
