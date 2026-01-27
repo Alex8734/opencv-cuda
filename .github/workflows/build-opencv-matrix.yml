@@ -53,6 +53,8 @@ jobs:
       - name: Checkout OpenCV
         uses: actions/checkout@v4
         with:
+          repository: opencv/opencv
+          ref: ${{ matrix.opencv_version }}
           path: opencv
       
       - name: Checkout OpenCV Contrib
@@ -166,11 +168,15 @@ jobs:
           echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
           echo "Created tag: $TAG_NAME"
       
+      - name: Get Current Date
+        id: date
+        run: echo "date=$(date +'%Y-%m-%d')" >> $GITHUB_OUTPUT
+      
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
           tag_name: ${{ steps.create_tag.outputs.tag_name }}
-          name: "OpenCV with CUDA Build - $(date +'%Y-%m-%d')"
+          name: "OpenCV with CUDA Build - ${{ steps.date.outputs.date }}"
           draft: false
           prerelease: false
           files: artifacts/**/*.tar.gz
@@ -198,7 +204,7 @@ jobs:
             
             ## Installation
             ```bash
-            # Download the appropriate package for your system
+            # Download the appropriate package for your system (see assets below)
             # Extract to /usr/local (requires sudo)
             sudo tar -xzf opencv-<version>-cuda-<cuda_version>-<os>.tar.gz -C /usr/local
             

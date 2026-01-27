@@ -120,7 +120,8 @@ Disabled features (to reduce build time):
 Download the appropriate package from the releases and extract:
 
 ```bash
-# Download from GitHub releases
+# Download from GitHub releases (replace <tag> and <package> with actual values)
+# Example: wget https://github.com/Alex8734/opencv-cuda/releases/download/opencv-cuda-20260127/opencv-4.10.0-cuda-11.8.0-ubuntu20.04.tar.gz
 wget https://github.com/Alex8734/opencv-cuda/releases/download/<tag>/<package>.tar.gz
 
 # Extract to /usr/local (requires sudo)

@@ -30,6 +30,8 @@ jobs:
       - name: Checkout OpenCV
         uses: actions/checkout@v4
         with:
+          repository: opencv/opencv
+          ref: ${{ github.event.inputs.opencv_version || env.OPENCV_VERSION }}
           path: opencv
       
       - name: Checkout OpenCV Contrib
@@ -131,7 +133,7 @@ jobs:
             
             ## Installation
             ```bash
-            tar -xzf opencv-${{ github.event.inputs.opencv_version || env.OPENCV_VERSION }}-cuda-${{ env.CUDA_VERSION }}-ubuntu22.04.tar.gz -C /usr/local
+            sudo tar -xzf opencv-${{ github.event.inputs.opencv_version || env.OPENCV_VERSION }}-cuda-${{ env.CUDA_VERSION }}-ubuntu22.04.tar.gz -C /usr/local
             ```
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
